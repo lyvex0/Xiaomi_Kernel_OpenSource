@@ -1,0 +1,87 @@
+name: Build Selene R native-touch kernel
+
+on:
+  push:
+    branches: [selene-native-touch]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out Xiaomi Selene R kernel source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential cpio flex libelf-dev libssl-dev libncurses5-dev libncursesw5-dev python3 rsync
+
+      - name: Install Android R toolchains
+        run: |
+          mkdir -p "$RUNNER_TEMP/toolchains/clang-r383902"
+          curl --fail --location --retry 5 --retry-all-errors \
+            'https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/android-11.0.0_r28/clang-r383902.tar.gz' \
+            | tar -xz -C "$RUNNER_TEMP/toolchains/clang-r383902"
+          git clone --quiet --depth=1 --branch android-11.0.0_r28 \
+            https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 \
+            "$RUNNER_TEMP/toolchains/aarch64-linux-android-4.9"
+          git clone --quiet --depth=1 --branch android-11.0.0_r28 \
+            https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 \
+            "$RUNNER_TEMP/toolchains/arm-linux-androideabi-4.9"
+          echo "$RUNNER_TEMP/toolchains/clang-r383902/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/toolchains/aarch64-linux-android-4.9/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/toolchains/arm-linux-androideabi-4.9/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/toolchains/clang-r383902/bin/clang" --version
+          test -x "$RUNNER_TEMP/toolchains/aarch64-linux-android-4.9/bin/aarch64-linux-android-gcc"
+          test -x "$RUNNER_TEMP/toolchains/arm-linux-androideabi-4.9/bin/arm-linux-androideabi-gcc"
+
+      - name: Configure Selene Android R kernel with virtual terminals
+        run: |
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export CLANG_TRIPLE=aarch64-linux-gnu-
+          export CROSS_COMPILE=aarch64-linux-android-
+          export CROSS_COMPILE_ARM32=arm-linux-androideabi-
+          make O=out CC=clang LD=ld.lld NM=llvm-nm OBJCOPY=llvm-objcopy selene_defconfig
+          scripts/config --file out/.config --enable VT --enable VT_CONSOLE
+          make O=out ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" CROSS_COMPILE_ARM32="$CROSS_COMPILE_ARM32" CLANG_TRIPLE="$CLANG_TRIPLE" CC=clang LD=ld.lld NM=llvm-nm OBJCOPY=llvm-objcopy olddefconfig
+          grep -qx 'CONFIG_VT=y' out/.config
+          grep -qx 'CONFIG_VT_CONSOLE=y' out/.config
+          grep -E '^CONFIG_(VT|VT_CONSOLE|UNIX98_PTYS)=' out/.config
+
+      - name: Build Selene Image.gz-dtb
+        run: |
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export CLANG_TRIPLE=aarch64-linux-gnu-
+          export CROSS_COMPILE=aarch64-linux-android-
+          export CROSS_COMPILE_ARM32=arm-linux-androideabi-
+          make O=out -j"$(nproc)" \
+            CROSS_COMPILE="$CROSS_COMPILE" \
+            CROSS_COMPILE_ARM32="$CROSS_COMPILE_ARM32" \
+            CLANG_TRIPLE="$CLANG_TRIPLE" \
+            CC=clang LD=ld.lld NM=llvm-nm OBJCOPY=llvm-objcopy \
+            Image.gz-dtb
+          test -s out/arch/arm64/boot/Image.gz-dtb
+          mkdir -p artifact
+          cp out/arch/arm64/boot/Image.gz-dtb artifact/
+          cp out/.config artifact/selene_defconfig
+          cp out/System.map artifact/
+          sha256sum artifact/* | tee artifact/SHA256SUMS
+          file artifact/Image.gz-dtb
+
+      - name: Upload unflashed kernel candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: selene-r-native-touch-kernel
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 30
