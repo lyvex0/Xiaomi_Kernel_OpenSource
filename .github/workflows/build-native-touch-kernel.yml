@@ -56,7 +56,7 @@ jobs:
           grep -qx 'CONFIG_VT=y' out/.config
           grep -qx 'CONFIG_VT_CONSOLE=y' out/.config
           grep -E '^CONFIG_(VT|VT_CONSOLE|UNIX98_PTYS)=' out/.config
-          release=$(make O=out ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" CROSS_COMPILE_ARM32="$CROSS_COMPILE_ARM32" CLANG_TRIPLE="$CLANG_TRIPLE" CC=clang LD=ld.lld NM=llvm-nm OBJCOPY=llvm-objcopy LOCALVERSION= kernelrelease)
+          release=$(make -s --no-print-directory O=out ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" CROSS_COMPILE_ARM32="$CROSS_COMPILE_ARM32" CLANG_TRIPLE="$CLANG_TRIPLE" CC=clang LD=ld.lld NM=llvm-nm OBJCOPY=llvm-objcopy LOCALVERSION= kernelrelease)
           echo "kernelrelease=$release"
           test "$release" = '4.14.186-perf-g15409329e81f'
 
