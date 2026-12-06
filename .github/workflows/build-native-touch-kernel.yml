@@ -55,6 +55,7 @@ jobs:
           make O=out ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" CROSS_COMPILE_ARM32="$CROSS_COMPILE_ARM32" CLANG_TRIPLE="$CLANG_TRIPLE" CC=clang LD=ld.lld NM=llvm-nm OBJCOPY=llvm-objcopy olddefconfig
           grep -qx 'CONFIG_VT=y' out/.config
           grep -qx 'CONFIG_VT_CONSOLE=y' out/.config
+          grep -q '^#define FTS_AUTO_UPGRADE_EN[[:space:]]\+0' drivers/input/touchscreen/mediatek/FT8719P/focaltech_config.h
           grep -E '^CONFIG_(VT|VT_CONSOLE|UNIX98_PTYS)=' out/.config
           release=$(make -s --no-print-directory O=out ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" CROSS_COMPILE_ARM32="$CROSS_COMPILE_ARM32" CLANG_TRIPLE="$CLANG_TRIPLE" CC=clang LD=ld.lld NM=llvm-nm OBJCOPY=llvm-objcopy LOCALVERSION= kernelrelease)
           echo "kernelrelease=$release"
